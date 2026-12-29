@@ -85,6 +85,13 @@ router.post(
       .withMessage('Sale price must be a positive number'),
     body('category').isMongoId().withMessage('Valid category ID is required'),
     body('sizes').optional().isArray(),
+    body('colors').optional().isArray(),
+    body('colors.*.name').optional().trim().notEmpty().withMessage('Color name is required'),
+    body('colors.*.hex')
+      .optional()
+      .trim()
+      .matches(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)
+      .withMessage('Color hex must be a valid hex code (e.g. #ff69b4)'),
     body('images').optional().isArray(),
     body('isActive').optional().isBoolean(),
     body('isFeatured').optional().isBoolean(),
@@ -103,6 +110,13 @@ router.put(
       .isFloat({ min: 0 })
       .withMessage('Sale price must be positive'),
     body('category').optional().isMongoId().withMessage('Invalid category ID'),
+    body('colors').optional().isArray(),
+    body('colors.*.name').optional().trim().notEmpty().withMessage('Color name is required'),
+    body('colors.*.hex')
+      .optional()
+      .trim()
+      .matches(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)
+      .withMessage('Color hex must be a valid hex code (e.g. #ff69b4)'),
   ],
   validateRequest,
   updateProduct

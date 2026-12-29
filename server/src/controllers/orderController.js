@@ -50,8 +50,11 @@ const createOrder = async (req, res, next) => {
       });
     }
 
-    // Aggregate duplicate product+size entries so combined quantity is validated
-    const aggregatedItemsMap = new Map();
+    // Aggregate combined stock demand per product+size (color does not affect stock)
+    // while keeping distinct color selections as separate order line items.
+    const stockDemandMap = new Map();
+    const orderLinesMap = new Map();
+
     for (const item of items) {
       const normalizedSize = String(item.size || '').trim();
       const qty = Number(item.quantity);
@@ -61,63 +64,90 @@ const createOrder = async (req, res, next) => {
         });
       }
 
-      const key = `${item.product}::${normalizedSize}`;
-      if (aggregatedItemsMap.has(key)) {
-        aggregatedItemsMap.get(key).quantity += qty;
+      const rawColor = item.color && typeof item.color === 'object' ? item.color : null;
+      const colorName = rawColor ? String(rawColor.name || '').trim() : '';
+      const colorHex = rawColor ? String(rawColor.hex || '').trim() : '';
+      const colorObj = colorName ? { name: colorName, hex: colorHex } : { name: '', hex: '' };
+
+      const stockKey = `${item.product}::${normalizedSize}`;
+      if (stockDemandMap.has(stockKey)) {
+        stockDemandMap.get(stockKey).quantity += qty;
       } else {
-        aggregatedItemsMap.set(key, {
+        stockDemandMap.set(stockKey, {
           product: item.product,
           size: normalizedSize,
           quantity: qty,
         });
       }
+
+      const lineKey = `${item.product}::${normalizedSize}::${colorName.toLowerCase()}`;
+      if (orderLinesMap.has(lineKey)) {
+        orderLinesMap.get(lineKey).quantity += qty;
+      } else {
+        orderLinesMap.set(lineKey, {
+          product: item.product,
+          size: normalizedSize,
+          color: colorObj,
+          quantity: qty,
+        });
+      }
     }
 
-    const aggregatedItems = Array.from(aggregatedItemsMap.values());
+    const stockDemandItems = Array.from(stockDemandMap.values());
+    const orderLineItems = Array.from(orderLinesMap.values());
 
-    // Verify products, check size stock, and calculate subtotal server-side
-    let subtotal = 0;
-    const verifiedItems = [];
+    // Verify products, check combined size stock, and map unit prices server-side
+    const productCache = new Map();
 
-    for (const item of aggregatedItems) {
-      const product = await Product.findById(item.product);
+    for (const entry of stockDemandItems) {
+      const product = await Product.findById(entry.product);
       if (!product || !product.isActive) {
         return res.status(404).json({
-          message: `Product not available: ${item.product}`,
+          message: `Product not available: ${entry.product}`,
         });
       }
 
       const sizeEntry = Array.isArray(product.sizes)
-        ? product.sizes.find((s) => s.size === item.size)
+        ? product.sizes.find((s) => s.size === entry.size)
         : null;
 
       const availableStock = sizeEntry ? Math.max(0, Number(sizeEntry.stock) || 0) : 0;
 
-      if (!sizeEntry || item.quantity > availableStock) {
+      if (!sizeEntry || entry.quantity > availableStock) {
         return res.status(400).json({
-          message: `Only ${availableStock} available in size ${item.size} for ${product.name}`,
+          message: `Only ${availableStock} available in size ${entry.size} for ${product.name}`,
         });
       }
 
+      productCache.set(String(product._id), product);
+    }
+
+    let subtotal = 0;
+    const verifiedItems = [];
+
+    for (const line of orderLineItems) {
+      const product = productCache.get(String(line.product));
       const unitPrice =
         product.salePrice !== null && product.salePrice !== undefined
           ? product.salePrice
           : product.price;
 
-      subtotal += unitPrice * item.quantity;
+      subtotal += unitPrice * line.quantity;
 
       verifiedItems.push({
         product: product._id,
         productName: product.name,
-        size: item.size,
-        quantity: item.quantity,
+        size: line.size,
+        color: line.color,
+        quantity: line.quantity,
         price: unitPrice,
       });
     }
 
-    // Atomically decrement stock for each ordered item (never below 0)
+    // Atomically decrement stock once per product+size (never below 0)
     const decrementedItems = [];
-    for (const item of verifiedItems) {
+    for (const item of stockDemandItems) {
+      const product = productCache.get(String(item.product));
       const result = await Product.updateOne(
         {
           _id: item.product,
@@ -145,7 +175,7 @@ const createOrder = async (req, res, next) => {
           : 0;
         return res.status(400).json({
           message: `Only ${latestStock} available in size ${item.size} for ${
-            latestProduct ? latestProduct.name : item.productName
+            latestProduct ? latestProduct.name : product?.name || 'this item'
           }`,
         });
       }

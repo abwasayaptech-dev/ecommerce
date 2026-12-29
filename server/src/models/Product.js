@@ -33,6 +33,12 @@ const productSchema = new mongoose.Schema(
         stock: { type: Number, default: 0, min: 0 },
       },
     ],
+    colors: [
+      {
+        name: { type: String, required: true, trim: true },
+        hex: { type: String, required: true, trim: true },
+      },
+    ],
     images: [
       {
         url: { type: String, required: true },

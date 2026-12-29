@@ -13,7 +13,18 @@ const {
 const getPublicProducts = async (req, res, next) => {
   try {
     const filter = { isActive: true };
-    if (req.query.category) filter.category = req.query.category;
+    if (req.query.category) {
+      const catParam = String(req.query.category).trim();
+      if (/^[a-fA-F0-9]{24}$/.test(catParam)) {
+        filter.category = catParam;
+      } else {
+        const matchedCat = await Category.findOne({ slug: catParam.toLowerCase() }).select('_id');
+        if (!matchedCat) {
+          return res.json([]);
+        }
+        filter.category = matchedCat._id;
+      }
+    }
     if (req.query.featured === 'true') filter.isFeatured = true;
     if (req.query.search) {
       filter.name = { $regex: req.query.search, $options: 'i' };

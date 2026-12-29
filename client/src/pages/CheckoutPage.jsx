@@ -71,7 +71,10 @@ export default function CheckoutPage() {
 
   const hasStockIssue = items.some((item) => {
     const stock = getAvailableStock(item);
-    return stock <= 0 || item.quantity > stock;
+    const combinedQty = items
+      .filter((entry) => entry.productId === item.productId && entry.size === item.size)
+      .reduce((sum, entry) => sum + (Number(entry.quantity) || 0), 0);
+    return stock <= 0 || combinedQty > stock;
   });
 
   const clearFieldError = (field) => {
@@ -169,6 +172,7 @@ export default function CheckoutPage() {
       items: items.map((item) => ({
         product: item.productId,
         size: item.size,
+        ...(item.color?.name ? { color: { name: item.color.name, hex: item.color.hex || '' } } : {}),
         quantity: item.quantity,
       })),
     };
@@ -476,22 +480,47 @@ export default function CheckoutPage() {
               <h2 className="hb-serif h5 fw-bold mb-3">Order Summary</h2>
 
               <div className="d-flex flex-column gap-2 mb-3">
-                {items.map((item) => (
-                  <div
-                    key={`${item.productId}-${item.size}`}
-                    className="d-flex justify-content-between align-items-center small"
-                  >
-                    <div>
-                      <div className="fw-medium">{item.name}</div>
-                      <div className="text-muted" style={{ fontSize: '0.75rem' }}>
-                        Size: {item.size} &times; {item.quantity}
+                {items.map((item) => {
+                  const colorName = item.color?.name || '';
+                  const colorHex = item.color?.hex || '';
+                  return (
+                    <div
+                      key={`${item.productId}-${item.size}-${colorName.toLowerCase()}`}
+                      className="d-flex justify-content-between align-items-center small"
+                    >
+                      <div>
+                        <div className="fw-medium">{item.name}</div>
+                        <div
+                          className="text-muted d-flex flex-wrap align-items-center gap-1"
+                          style={{ fontSize: '0.75rem' }}
+                        >
+                          <span>Size: {item.size}</span>
+                          {colorName && (
+                            <span className="d-inline-flex align-items-center gap-1">
+                              &bull;
+                              {colorHex && (
+                                <span
+                                  className="rounded-circle border d-inline-block"
+                                  style={{
+                                    width: '10px',
+                                    height: '10px',
+                                    backgroundColor: colorHex,
+                                    borderColor: 'rgba(0,0,0,0.2)',
+                                  }}
+                                />
+                              )}
+                              <span>{colorName}</span>
+                            </span>
+                          )}
+                          <span>&times; {item.quantity}</span>
+                        </div>
                       </div>
+                      <span className="fw-semibold">
+                        PKR {(item.price * item.quantity).toLocaleString()}
+                      </span>
                     </div>
-                    <span className="fw-semibold">
-                      PKR {(item.price * item.quantity).toLocaleString()}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <hr style={{ borderColor: 'var(--hb-border)' }} />

@@ -142,8 +142,24 @@ export default function TrackOrderPage() {
               <div className="border-top pt-3" style={{ borderColor: 'var(--hb-border)' }}>
                 {order.items?.map((item, idx) => (
                   <div key={idx} className="d-flex justify-content-between small mb-1">
-                    <span>
-                      {item.productName} (Size {item.size}) &times; {item.quantity}
+                    <span className="d-inline-flex flex-wrap align-items-center gap-1">
+                      <span>{item.productName}</span>
+                      <span className="text-muted">
+                        (Size {item.size}
+                        {item.color?.name ? `, ${item.color.name}` : ''})
+                      </span>
+                      {item.color?.name && item.color?.hex && (
+                        <span
+                          className="rounded-circle border d-inline-block"
+                          style={{
+                            width: '10px',
+                            height: '10px',
+                            backgroundColor: item.color.hex,
+                            borderColor: 'rgba(0,0,0,0.2)',
+                          }}
+                        />
+                      )}
+                      <span>&times; {item.quantity}</span>
                     </span>
                     <span className="fw-medium">
                       PKR {(item.price * item.quantity).toLocaleString()}

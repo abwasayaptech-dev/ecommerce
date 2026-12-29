@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getPublicProductById, getPublicProducts } from '../services/publicService';
 import { useCart } from '../context/CartContext';
 import ProductCard from '../components/ProductCard';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { items: cartItems, addToCart } = useCart();
 
   const [product, setProduct] = useState(null);
@@ -15,6 +16,7 @@ export default function ProductDetailPage() {
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState('');
+  const [selectedColor, setSelectedColor] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const touchStartX = useRef(null);
@@ -25,6 +27,7 @@ export default function ProductDetailPage() {
       setError('');
       setActiveImageIndex(0);
       setSelectedSize('');
+      setSelectedColor(null);
       setQuantity(1);
       setAddedFeedback(false);
 
@@ -124,41 +127,60 @@ export default function ProductDetailPage() {
     product.salePrice < product.price;
 
   const sizes = Array.isArray(product.sizes) ? product.sizes : [];
+  const colors = Array.isArray(product.colors)
+    ? product.colors.filter((c) => c?.name && c?.hex)
+    : [];
   const selectedSizeObj = sizes.find((s) => s.size === selectedSize);
   const maxStock = selectedSizeObj ? Math.max(0, Number(selectedSizeObj.stock) || 0) : 0;
   const allOutOfStock =
     sizes.length === 0 || sizes.every((s) => Math.max(0, Number(s.stock) || 0) <= 0);
 
-  const existingCartItem = selectedSize
-    ? cartItems.find(
-        (item) => item.productId === product._id && item.size === selectedSize
-      )
-    : null;
-  const qtyInCart = existingCartItem ? Math.max(0, Number(existingCartItem.quantity) || 0) : 0;
+  // Stock is shared across all color selections of the same product + size
+  const qtyInCart = selectedSize
+    ? cartItems
+        .filter((item) => item.productId === product._id && item.size === selectedSize)
+        .reduce((sum, item) => sum + Math.max(0, Number(item.quantity) || 0), 0)
+    : 0;
   const remainingStock = Math.max(0, maxStock - qtyInCart);
   const effectiveQuantity =
     remainingStock > 0 ? Math.min(Math.max(1, quantity), remainingStock) : 0;
   const canAddToCart = Boolean(selectedSize) && maxStock > 0 && remainingStock > 0;
+  const canBuyNow =
+    Boolean(selectedSize) && maxStock > 0 && (remainingStock > 0 || qtyInCart > 0);
 
   const handleSizeSelect = (sizeObj) => {
     const sizeStock = Math.max(0, Number(sizeObj.stock) || 0);
     if (sizeStock <= 0) return;
     setSelectedSize(sizeObj.size);
-    const inCartForSize = cartItems.find(
-      (item) => item.productId === product._id && item.size === sizeObj.size
-    );
-    const alreadyInBag = inCartForSize ? Math.max(0, Number(inCartForSize.quantity) || 0) : 0;
+    const alreadyInBag = cartItems
+      .filter((item) => item.productId === product._id && item.size === sizeObj.size)
+      .reduce((sum, item) => sum + Math.max(0, Number(item.quantity) || 0), 0);
     const nextRemaining = Math.max(0, sizeStock - alreadyInBag);
     setQuantity((q) => (nextRemaining > 0 ? Math.min(Math.max(1, q), nextRemaining) : 1));
     setAddedFeedback(false);
   };
 
+  const handleColorSelect = (colorObj) => {
+    setSelectedColor((prev) =>
+      prev && prev.name === colorObj.name ? null : { name: colorObj.name, hex: colorObj.hex }
+    );
+    setAddedFeedback(false);
+  };
+
   const handleAddToCart = () => {
     if (!canAddToCart || effectiveQuantity < 1 || effectiveQuantity > remainingStock) return;
-    addToCart(product, selectedSize, effectiveQuantity, maxStock);
+    addToCart(product, selectedSize, effectiveQuantity, maxStock, selectedColor);
     const nextRemaining = Math.max(0, remainingStock - effectiveQuantity);
     setQuantity(nextRemaining > 0 ? Math.min(1, nextRemaining) : 1);
     setAddedFeedback(true);
+  };
+
+  const handleBuyNow = () => {
+    if (!canBuyNow) return;
+    if (remainingStock > 0 && effectiveQuantity >= 1) {
+      addToCart(product, selectedSize, effectiveQuantity, maxStock, selectedColor);
+    }
+    navigate('/checkout');
   };
 
   return (
@@ -435,10 +457,63 @@ export default function ProductDetailPage() {
             )}
           </div>
 
-          {/* Quantity & Add to Cart */}
+          {/* Color Swatches (only when product has colors) */}
+          {colors.length > 0 && (
+            <div className="mb-4">
+              <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <span className="small fw-semibold">
+                  Select Color:{' '}
+                  <span className="fw-normal text-muted">
+                    {selectedColor ? selectedColor.name : 'Optional'}
+                  </span>
+                </span>
+                {selectedColor && (
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0 text-decoration-none small"
+                    style={{ color: 'var(--hb-accent-hover)' }}
+                    onClick={() => setSelectedColor(null)}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                {colors.map((c) => {
+                  const isSelected = selectedColor?.name === c.name;
+                  return (
+                    <button
+                      key={`${c.name}-${c.hex}`}
+                      type="button"
+                      onClick={() => handleColorSelect(c)}
+                      title={c.name}
+                      aria-label={`Color ${c.name}${isSelected ? ' (selected)' : ''}`}
+                      aria-pressed={isSelected}
+                      className="btn p-0 rounded-circle d-inline-flex align-items-center justify-content-center"
+                      style={{
+                        width: '34px',
+                        height: '34px',
+                        backgroundColor: c.hex,
+                        border: isSelected
+                          ? '2px solid #ffffff'
+                          : '1px solid rgba(44, 30, 36, 0.22)',
+                        boxShadow: isSelected
+                          ? '0 0 0 2px var(--hb-accent-hover)'
+                          : 'inset 0 0 0 1px rgba(255,255,255,0.2)',
+                        transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                        transform: isSelected ? 'scale(1.08)' : 'scale(1)',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Quantity, Add to Bag & Buy Now */}
           <div className="mb-4">
-            <div className="d-flex flex-wrap align-items-center gap-3">
-              <div className="input-group" style={{ width: '132px' }}>
+            <div className="d-flex flex-wrap align-items-center gap-2 gap-sm-3">
+              <div className="input-group" style={{ width: '126px' }}>
                 <button
                   type="button"
                   className="btn btn-hb-outline"
@@ -470,11 +545,28 @@ export default function ProductDetailPage() {
                 type="button"
                 disabled={!canAddToCart}
                 onClick={handleAddToCart}
-                className="btn btn-hb-primary rounded-pill px-4 py-2 flex-grow-1 flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-2"
+                className="btn btn-hb-outline rounded-pill px-4 py-2 flex-grow-1 flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-2"
+                style={{
+                  borderColor: canAddToCart ? 'var(--hb-accent)' : undefined,
+                  color: canAddToCart ? 'var(--hb-accent-hover)' : undefined,
+                  fontWeight: 600,
+                }}
               >
                 <i className="bi bi-bag-plus" />
                 <span>{allOutOfStock ? 'Out of Stock' : 'Add to Bag'}</span>
               </button>
+
+              {!allOutOfStock && (
+                <button
+                  type="button"
+                  disabled={!canBuyNow}
+                  onClick={handleBuyNow}
+                  className="btn btn-hb-primary rounded-pill px-4 py-2 flex-grow-1 flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-2"
+                >
+                  <i className="bi bi-lightning-charge-fill" />
+                  <span>Buy Now</span>
+                </button>
+              )}
             </div>
 
             {selectedSizeObj && maxStock > 0 && qtyInCart > 0 && (
@@ -502,7 +594,8 @@ export default function ProductDetailPage() {
             >
               <span>
                 <i className="bi bi-check-circle-fill me-2" />
-                Added <strong>{product.name}</strong> ({selectedSize}) to your bag!
+                Added <strong>{product.name}</strong> ({selectedSize}
+                {selectedColor ? `, ${selectedColor.name}` : ''}) to your bag!
               </span>
               <Link to="/cart" className="fw-bold text-decoration-none" style={{ color: 'var(--hb-accent-hover)' }}>
                 View Bag &rarr;

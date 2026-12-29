@@ -92,9 +92,15 @@ export default function CartPage() {
     );
   }
 
+  const getCombinedQtyForSize = (productId, size) =>
+    items
+      .filter((entry) => entry.productId === productId && entry.size === size)
+      .reduce((sum, entry) => sum + (Number(entry.quantity) || 0), 0);
+
   const hasStockIssue = items.some((item) => {
     const stock = getAvailableStock(item);
-    return stock <= 0 || item.quantity > stock;
+    const combinedQty = getCombinedQtyForSize(item.productId, item.size);
+    return stock <= 0 || combinedQty > stock;
   });
 
   return (
@@ -129,13 +135,18 @@ export default function CartPage() {
           <div className="hb-card p-3 p-md-4 d-flex flex-column gap-3">
             {items.map((item) => {
               const availableStock = getAvailableStock(item);
+              const combinedQty = getCombinedQtyForSize(item.productId, item.size);
+              const otherQty = Math.max(0, combinedQty - item.quantity);
+              const maxForLine = Math.max(0, availableStock - otherQty);
               const isOutOfStock = availableStock <= 0;
-              const exceedsStock = !isOutOfStock && item.quantity > availableStock;
+              const exceedsStock = !isOutOfStock && combinedQty > availableStock;
               const itemHasIssue = isOutOfStock || exceedsStock;
+              const colorName = item.color?.name || '';
+              const colorHex = item.color?.hex || '';
 
               return (
                 <div
-                  key={`${item.productId}-${item.size}`}
+                  key={`${item.productId}-${item.size}-${colorName.toLowerCase()}`}
                   className={`d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 pb-3 border-bottom ${
                     itemHasIssue ? 'p-2 rounded-3 bg-danger-subtle border-danger-subtle' : ''
                   }`}
@@ -169,7 +180,26 @@ export default function CartPage() {
                       >
                         {item.name}
                       </Link>
-                      <div className="small text-muted mb-1">Size: {item.size}</div>
+                      <div className="small text-muted mb-1 d-flex flex-wrap align-items-center gap-2">
+                        <span>Size: {item.size}</span>
+                        {colorName && (
+                          <span className="d-inline-flex align-items-center gap-1">
+                            &bull; Color:
+                            {colorHex && (
+                              <span
+                                className="rounded-circle border d-inline-block"
+                                style={{
+                                  width: '12px',
+                                  height: '12px',
+                                  backgroundColor: colorHex,
+                                  borderColor: 'rgba(0,0,0,0.2)',
+                                }}
+                              />
+                            )}
+                            <span>{colorName}</span>
+                          </span>
+                        )}
+                      </div>
                       <div className="small fw-semibold" style={{ color: 'var(--hb-accent-hover)' }}>
                         PKR {Number(item.price).toLocaleString()}
                       </div>
@@ -186,18 +216,20 @@ export default function CartPage() {
                           <span>
                             <i className="bi bi-exclamation-circle-fill me-1" />
                             Only {availableStock} available in size {item.size} (in bag:{' '}
-                            {item.quantity}).
+                            {combinedQty}).
                           </span>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-danger rounded-pill py-0 px-2"
-                            style={{ fontSize: '0.72rem' }}
-                            onClick={() =>
-                              updateQuantity(item.productId, item.size, availableStock)
-                            }
-                          >
-                            Set to {availableStock}
-                          </button>
+                          {maxForLine > 0 && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger rounded-pill py-0 px-2"
+                              style={{ fontSize: '0.72rem' }}
+                              onClick={() =>
+                                updateQuantity(item.productId, item.size, maxForLine, colorName)
+                              }
+                            >
+                              Set to {maxForLine}
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -209,7 +241,7 @@ export default function CartPage() {
                         type="button"
                         className="btn btn-hb-outline"
                         onClick={() =>
-                          updateQuantity(item.productId, item.size, item.quantity - 1)
+                          updateQuantity(item.productId, item.size, item.quantity - 1, colorName)
                         }
                         disabled={item.quantity <= 1}
                       >
@@ -227,9 +259,9 @@ export default function CartPage() {
                         type="button"
                         className="btn btn-hb-outline"
                         onClick={() =>
-                          updateQuantity(item.productId, item.size, item.quantity + 1)
+                          updateQuantity(item.productId, item.size, item.quantity + 1, colorName)
                         }
-                        disabled={isOutOfStock || item.quantity >= availableStock}
+                        disabled={isOutOfStock || combinedQty >= availableStock}
                       >
                         +
                       </button>
@@ -242,7 +274,7 @@ export default function CartPage() {
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-danger rounded-circle"
-                      onClick={() => removeFromCart(item.productId, item.size)}
+                      onClick={() => removeFromCart(item.productId, item.size, colorName)}
                       aria-label={`Remove ${item.name}`}
                     >
                       <i className="bi bi-trash" />
@@ -284,14 +316,14 @@ export default function CartPage() {
                 disabled
                 className="btn btn-hb-primary w-100 rounded-pill py-2 mb-2"
               >
-                {checkingStock ? 'Checking Stock...' : 'Proceed to Checkout'}
+                {checkingStock ? 'Checking Stock...' : 'Buy Now'}
               </button>
             ) : (
               <Link
                 to="/checkout"
                 className="btn btn-hb-primary w-100 rounded-pill py-2 mb-2"
               >
-                Proceed to Checkout
+                Buy Now
               </Link>
             )}
             <Link

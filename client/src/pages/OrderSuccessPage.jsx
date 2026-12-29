@@ -37,7 +37,12 @@ export default function OrderSuccessPage() {
   };
 
   const itemsText = (order.items || [])
-    .map((i) => `- ${i.productName} (Size: ${i.size}) x${i.quantity}`)
+    .map(
+      (i) =>
+        `- ${i.productName} (Size: ${i.size}${
+          i.color?.name ? `, Color: ${i.color.name}` : ''
+        }) x${i.quantity}`
+    )
     .join('\n');
 
   const whatsappMessage = encodeURIComponent(

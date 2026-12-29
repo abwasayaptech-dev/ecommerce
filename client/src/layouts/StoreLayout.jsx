@@ -1,10 +1,41 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import { getPublicCategories } from '../services/publicService';
+import WhatsAppFloat from '../components/WhatsAppFloat';
 
 export default function StoreLayout() {
   const { itemCount, settings } = useCart();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [categories, setCategories] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    getPublicCategories()
+      .then((data) => {
+        if (active && Array.isArray(data)) {
+          setCategories(data);
+        }
+      })
+      .catch(() => {
+        // Keep navbar usable even if categories fail to load
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const currentCategoryParam =
+    location.pathname === '/shop'
+      ? (new URLSearchParams(location.search).get('category') || '').toLowerCase()
+      : '';
+
+  const isCategoryActive = (cat) => {
+    if (!currentCategoryParam) return false;
+    const slug = (cat.slug || '').toLowerCase();
+    return currentCategoryParam === slug || currentCategoryParam === cat._id;
+  };
 
   const announcement =
     settings.announcementText?.trim() ||
@@ -26,19 +57,20 @@ export default function StoreLayout() {
         style={{ borderColor: 'var(--hb-border)', zIndex: 1020 }}
       >
         <div className="container py-2 py-lg-3">
-          <div className="d-flex align-items-center justify-content-between">
+          <div className="d-flex align-items-center justify-content-between gap-2 gap-lg-3">
             {/* Mobile Menu Toggle */}
             <button
               type="button"
               className="btn btn-sm btn-hb-outline d-lg-none"
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="Toggle navigation"
+              aria-expanded={menuOpen}
             >
               <i className={`bi ${menuOpen ? 'bi-x-lg' : 'bi-list'} fs-5`} />
             </button>
 
             {/* Brand Logo (Pink Cursive) */}
-            <Link to="/" className="text-decoration-none">
+            <Link to="/" className="text-decoration-none flex-shrink-0">
               <span
                 className="hb-cursive fs-1 lh-1"
                 style={{ color: 'var(--hb-accent-hover)' }}
@@ -48,28 +80,42 @@ export default function StoreLayout() {
             </Link>
 
             {/* Desktop Nav Links */}
-            <nav className="d-none d-lg-flex align-items-center gap-4">
+            <nav
+              className="d-none d-lg-flex align-items-center justify-content-center gap-3 gap-xl-4 hb-desktop-nav"
+              aria-label="Main navigation"
+            >
               <NavLink
                 to="/"
                 end
                 className={({ isActive }) =>
-                  `hb-store-navlink ${isActive ? 'active' : ''}`
+                  `hb-store-navlink text-nowrap ${isActive ? 'active' : ''}`
                 }
               >
                 Home
               </NavLink>
               <NavLink
                 to="/shop"
-                className={({ isActive }) =>
-                  `hb-store-navlink ${isActive ? 'active' : ''}`
-                }
+                className={`hb-store-navlink text-nowrap ${
+                  location.pathname === '/shop' && !currentCategoryParam ? 'active' : ''
+                }`}
               >
                 Shop
               </NavLink>
+              {categories.map((cat) => (
+                <Link
+                  key={cat._id}
+                  to={`/shop?category=${encodeURIComponent(cat.slug || cat._id)}`}
+                  className={`hb-store-navlink text-nowrap ${
+                    isCategoryActive(cat) ? 'active' : ''
+                  }`}
+                >
+                  {cat.name}
+                </Link>
+              ))}
               <NavLink
                 to="/track-order"
                 className={({ isActive }) =>
-                  `hb-store-navlink ${isActive ? 'active' : ''}`
+                  `hb-store-navlink text-nowrap ${isActive ? 'active' : ''}`
                 }
               >
                 Track Order
@@ -79,7 +125,7 @@ export default function StoreLayout() {
             {/* Cart Icon */}
             <Link
               to="/cart"
-              className="btn btn-hb-outline rounded-pill px-3 py-2 position-relative d-inline-flex align-items-center gap-2"
+              className="btn btn-hb-outline rounded-pill px-3 py-2 position-relative d-inline-flex align-items-center gap-2 flex-shrink-0"
               aria-label="Shopping Cart"
             >
               <i className="bi bi-bag-heart fs-5" style={{ color: 'var(--hb-accent-hover)' }} />
@@ -95,33 +141,87 @@ export default function StoreLayout() {
             </Link>
           </div>
 
-          {/* Mobile Nav Dropdown */}
+          {/* Mobile Nav Dropdown (Khaadi/Daraz style) */}
           {menuOpen && (
-            <nav className="d-lg-none pt-3 pb-2 border-top mt-2 d-flex flex-column gap-2">
+            <nav
+              className="d-lg-none pt-3 pb-2 border-top mt-2 d-flex flex-column gap-1"
+              aria-label="Mobile navigation"
+            >
               <NavLink
                 to="/"
                 end
                 onClick={() => setMenuOpen(false)}
                 className={({ isActive }) =>
-                  `hb-store-navlink py-1 ${isActive ? 'active' : ''}`
+                  `hb-store-navlink py-2 px-2 rounded-2 ${isActive ? 'active hb-mobile-nav-active' : ''}`
                 }
               >
                 Home
               </NavLink>
-              <NavLink
+              <Link
                 to="/shop"
                 onClick={() => setMenuOpen(false)}
-                className={({ isActive }) =>
-                  `hb-store-navlink py-1 ${isActive ? 'active' : ''}`
-                }
+                className={`hb-store-navlink py-2 px-2 rounded-2 ${
+                  location.pathname === '/shop' && !currentCategoryParam
+                    ? 'active hb-mobile-nav-active'
+                    : ''
+                }`}
               >
-                Shop
-              </NavLink>
+                Shop All
+              </Link>
+
+              {categories.length > 0 && (
+                <div
+                  className="my-1 pt-2 pb-1 border-top border-bottom"
+                  style={{ borderColor: 'var(--hb-border)' }}
+                >
+                  <div
+                    className="text-uppercase text-muted px-2 mb-1 fw-semibold"
+                    style={{ fontSize: '0.7rem', letterSpacing: '0.08em' }}
+                  >
+                    Categories
+                  </div>
+                  <div className="d-flex flex-column gap-1">
+                    {categories.map((cat) => (
+                      <Link
+                        key={cat._id}
+                        to={`/shop?category=${encodeURIComponent(cat.slug || cat._id)}`}
+                        onClick={() => setMenuOpen(false)}
+                        className={`hb-store-navlink py-2 px-2 rounded-2 d-flex align-items-center justify-content-between ${
+                          isCategoryActive(cat) ? 'active hb-mobile-nav-active' : ''
+                        }`}
+                      >
+                        <span className="d-inline-flex align-items-center gap-2">
+                          {cat.image ? (
+                            <img
+                              src={cat.image}
+                              alt=""
+                              className="rounded-circle object-fit-cover border"
+                              style={{
+                                width: '24px',
+                                height: '24px',
+                                borderColor: 'var(--hb-border)',
+                              }}
+                            />
+                          ) : (
+                            <i
+                              className="bi bi-stars"
+                              style={{ color: 'var(--hb-accent)', fontSize: '0.9rem' }}
+                            />
+                          )}
+                          <span>{cat.name}</span>
+                        </span>
+                        <i className="bi bi-chevron-right small text-muted" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <NavLink
                 to="/track-order"
                 onClick={() => setMenuOpen(false)}
                 className={({ isActive }) =>
-                  `hb-store-navlink py-1 ${isActive ? 'active' : ''}`
+                  `hb-store-navlink py-2 px-2 rounded-2 ${isActive ? 'active hb-mobile-nav-active' : ''}`
                 }
               >
                 Track Order
@@ -215,6 +315,9 @@ export default function StoreLayout() {
           </div>
         </div>
       </footer>
+
+      {/* Floating WhatsApp Chat Button */}
+      <WhatsAppFloat />
     </div>
   );
 }

@@ -11,6 +11,19 @@ import { uploadMedia, deleteMedia } from '../services/uploadService';
 import ConfirmModal from '../components/ConfirmModal';
 
 const SIZE_SUGGESTIONS = ['S', 'M', 'L', 'XL', 'Free Size'];
+const COLOR_PRESETS = [
+  { name: 'Pink', hex: '#ff69b4' },
+  { name: 'Blush', hex: '#f9a8d4' },
+  { name: 'Red', hex: '#dc2626' },
+  { name: 'Maroon', hex: '#7f1d1d' },
+  { name: 'Blue', hex: '#2563eb' },
+  { name: 'Green', hex: '#10b981' },
+  { name: 'Black', hex: '#111827' },
+  { name: 'White', hex: '#ffffff' },
+  { name: 'Beige', hex: '#e7d3b7' },
+  { name: 'Purple', hex: '#9333ea' },
+];
+const HEX_COLOR_REGEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 export default function ProductFormPage() {
   const { id } = useParams();
@@ -34,6 +47,7 @@ export default function ProductFormPage() {
   const [salePrice, setSalePrice] = useState('');
   const [category, setCategory] = useState('');
   const [sizes, setSizes] = useState([{ size: 'S', stock: 10 }]);
+  const [colors, setColors] = useState([]);
   const [images, setImages] = useState([]);
   const [video, setVideo] = useState({ url: '', publicId: '' });
   const [sizeChartType, setSizeChartType] = useState('text');
@@ -88,6 +102,13 @@ export default function ProductFormPage() {
                 ? existing.sizes.map((s) => ({ size: s.size, stock: s.stock ?? 0 }))
                 : []
             );
+            setColors(
+              Array.isArray(existing.colors)
+                ? existing.colors
+                    .filter((c) => c?.name && c?.hex)
+                    .map((c) => ({ name: c.name, hex: c.hex }))
+                : []
+            );
             setImages(Array.isArray(existing.images) ? existing.images : []);
             setVideo(
               existing.video?.url
@@ -131,6 +152,34 @@ export default function ProductFormPage() {
   const removeSizeRow = (index) => {
     setSizes((prev) => prev.filter((_, idx) => idx !== index));
     clearFieldError('sizes');
+  };
+
+  // Color row handlers
+  const addColorRow = (preset = { name: '', hex: '#ff69b4' }) => {
+    setColors((prev) => {
+      if (
+        preset.name &&
+        prev.some((c) => c.name.trim().toLowerCase() === preset.name.toLowerCase())
+      ) {
+        return prev;
+      }
+      return [...prev, { name: preset.name, hex: preset.hex }];
+    });
+    clearFieldError('colors');
+  };
+
+  const updateColorRow = (index, field, value) => {
+    setColors((prev) =>
+      prev.map((row, idx) =>
+        idx === index ? { ...row, [field]: value } : row
+      )
+    );
+    clearFieldError('colors');
+  };
+
+  const removeColorRow = (index) => {
+    setColors((prev) => prev.filter((_, idx) => idx !== index));
+    clearFieldError('colors');
   };
 
   // Multi-image upload
@@ -270,6 +319,29 @@ export default function ProductFormPage() {
       }
     }
 
+    if (colors.length > 0) {
+      const seenColors = new Set();
+      for (let i = 0; i < colors.length; i += 1) {
+        const colorName = (colors[i].name || '').trim();
+        const colorHex = (colors[i].hex || '').trim();
+        if (!colorName) {
+          errors.colors = `Color name is required for color #${i + 1}.`;
+          break;
+        }
+        const key = colorName.toLowerCase();
+        if (seenColors.has(key)) {
+          errors.colors = `Duplicate color "${colorName}" found. Each color name must be unique.`;
+          break;
+        }
+        seenColors.add(key);
+
+        if (!HEX_COLOR_REGEX.test(colorHex)) {
+          errors.colors = `Enter a valid hex code (e.g. #ff69b4) for "${colorName}".`;
+          break;
+        }
+      }
+    }
+
     return errors;
   };
 
@@ -289,6 +361,11 @@ export default function ProductFormPage() {
       stock: Number(s.stock),
     }));
 
+    const cleanedColors = colors.map((c) => ({
+      name: c.name.trim(),
+      hex: c.hex.trim(),
+    }));
+
     const parsedTags = tagsInput
       .split(',')
       .map((t) => t.trim())
@@ -301,6 +378,7 @@ export default function ProductFormPage() {
       salePrice: salePrice !== '' && String(salePrice).trim() !== '' ? Number(salePrice) : null,
       category,
       sizes: cleanedSizes,
+      colors: cleanedColors,
       images,
       video,
       sizeChart: {
@@ -551,6 +629,119 @@ export default function ProductFormPage() {
               )}
               {fieldErrors.sizes && (
                 <div className="text-danger small mt-2">{fieldErrors.sizes}</div>
+              )}
+            </div>
+
+            {/* Dress Colors (Optional) */}
+            <div className="hb-card p-3 p-sm-4 mb-4">
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <h3 className="hb-serif h6 fw-bold mb-0">
+                  Dress Colors <span className="text-muted fw-normal">(Optional)</span>
+                </h3>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-hb-primary rounded-pill py-0 px-3"
+                  style={{ fontSize: '0.75rem' }}
+                  onClick={() => addColorRow({ name: '', hex: '#ff69b4' })}
+                >
+                  + Add Color
+                </button>
+              </div>
+              <p className="text-muted small mb-3">
+                Quick-add color swatches below or add custom color names &amp; hex codes. Customers can optionally pick a color without affecting size stock.
+              </p>
+
+              <div className="d-flex flex-wrap gap-1 mb-3">
+                {COLOR_PRESETS.map((preset) => {
+                  const alreadyAdded = colors.some(
+                    (c) => c.name.trim().toLowerCase() === preset.name.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      disabled={alreadyAdded}
+                      className={`btn btn-sm rounded-pill py-0 px-2 d-inline-flex align-items-center gap-1 ${
+                        alreadyAdded ? 'btn-hb-outline opacity-50' : 'btn-hb-outline'
+                      }`}
+                      style={{ fontSize: '0.75rem' }}
+                      onClick={() => addColorRow(preset)}
+                    >
+                      <span
+                        className="rounded-circle border d-inline-block"
+                        style={{
+                          width: '10px',
+                          height: '10px',
+                          backgroundColor: preset.hex,
+                          borderColor: 'rgba(0,0,0,0.2)',
+                        }}
+                      />
+                      <span>+ {preset.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {colors.length === 0 ? (
+                <p className="text-muted small mb-0">
+                  No colors added. Color selector will be hidden on the product page.
+                </p>
+              ) : (
+                <div className="d-flex flex-column gap-2">
+                  {colors.map((row, idx) => {
+                    const safePickerHex = HEX_COLOR_REGEX.test((row.hex || '').trim())
+                      ? row.hex.trim().length === 4
+                        ? `#${row.hex.trim()[1]}${row.hex.trim()[1]}${row.hex.trim()[2]}${row.hex.trim()[2]}${row.hex.trim()[3]}${row.hex.trim()[3]}`
+                        : row.hex.trim()
+                      : '#ff69b4';
+                    return (
+                      <div key={idx} className="row g-2 align-items-center">
+                        <div className="col-2 col-sm-1">
+                          <input
+                            type="color"
+                            className="form-control form-control-color w-100 p-1"
+                            style={{ height: '32px', cursor: 'pointer' }}
+                            value={safePickerHex}
+                            onChange={(e) => updateColorRow(idx, 'hex', e.target.value)}
+                            title="Pick color"
+                            aria-label={`Color picker for color ${idx + 1}`}
+                          />
+                        </div>
+                        <div className="col-4 col-sm-5">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm hb-input"
+                            placeholder="Color name (e.g. Pink)"
+                            value={row.name}
+                            onChange={(e) => updateColorRow(idx, 'name', e.target.value)}
+                          />
+                        </div>
+                        <div className="col-4 col-sm-4">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm hb-input font-monospace"
+                            placeholder="#ff69b4"
+                            value={row.hex}
+                            onChange={(e) => updateColorRow(idx, 'hex', e.target.value)}
+                          />
+                        </div>
+                        <div className="col-2 text-end">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger rounded-circle"
+                            onClick={() => removeColorRow(idx)}
+                            aria-label="Remove color"
+                          >
+                            <i className="bi bi-x" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {fieldErrors.colors && (
+                <div className="text-danger small mt-2">{fieldErrors.colors}</div>
               )}
             </div>
 

@@ -386,6 +386,7 @@ export default function OrdersPage() {
                       <tr className="small text-muted">
                         <th>Product</th>
                         <th>Size</th>
+                        <th>Color</th>
                         <th className="text-center">Qty</th>
                         <th className="text-end">Price</th>
                         <th className="text-end">Subtotal</th>
@@ -396,6 +397,26 @@ export default function OrdersPage() {
                         <tr key={idx} className="small">
                           <td className="fw-medium">{item.productName}</td>
                           <td>{item.size}</td>
+                          <td>
+                            {item.color?.name ? (
+                              <span className="d-inline-flex align-items-center gap-1">
+                                {item.color.hex && (
+                                  <span
+                                    className="rounded-circle border d-inline-block"
+                                    style={{
+                                      width: '12px',
+                                      height: '12px',
+                                      backgroundColor: item.color.hex,
+                                      borderColor: 'rgba(0,0,0,0.2)',
+                                    }}
+                                  />
+                                )}
+                                <span>{item.color.name}</span>
+                              </span>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
                           <td className="text-center">{item.quantity}</td>
                           <td className="text-end">PKR {Number(item.price).toLocaleString()}</td>
                           <td className="text-end fw-semibold">

@@ -54,6 +54,9 @@ router.post(
       .withMessage('Order must contain at least one item'),
     body('items.*.product').isMongoId().withMessage('Valid product ID is required'),
     body('items.*.size').trim().notEmpty().withMessage('Size is required'),
+    body('items.*.color').optional({ nullable: true }).isObject(),
+    body('items.*.color.name').optional({ nullable: true }).isString(),
+    body('items.*.color.hex').optional({ nullable: true }).isString(),
     body('items.*.quantity')
       .isInt({ min: 1 })
       .withMessage('Quantity must be at least 1')
